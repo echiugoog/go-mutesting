@@ -3,14 +3,13 @@ package parser
 import (
 	"fmt"
 	"go/ast"
-	"go/build"
 	"go/parser"
 	"go/token"
 	"go/types"
 	"os"
 	"path/filepath"
 
-	"golang.org/x/tools/go/loader" //nolint:staticcheck
+	"golang.org/x/tools/go/packages"
 
 	"github.com/avito-tech/go-mutesting/internal/filter"
 )
@@ -46,46 +45,75 @@ func ParseAndTypeCheckFile(file string, collectors []filter.NodeCollector) (*ast
 	if err != nil {
 		return nil, nil, nil, nil, fmt.Errorf("Could not absolute the file path of %q: %v", file, err)
 	}
-	dir := filepath.Dir(fileAbs)
 
-	buildPkg, err := build.ImportDir(dir, build.FindOnly)
-	if err != nil {
-		return nil, nil, nil, nil, fmt.Errorf("Could not create build package of %q: %v", file, err)
+	cfg := &packages.Config{
+		Mode:  packages.NeedName | packages.NeedFiles | packages.NeedCompiledGoFiles | packages.NeedSyntax | packages.NeedTypes | packages.NeedTypesInfo,
+		Tests: true,
 	}
 
-	var conf = loader.Config{
-		ParserMode: parser.AllErrors | parser.ParseComments,
-	}
-
-	if buildPkg.ImportPath != "." {
-		conf.Import(buildPkg.ImportPath)
-	} else {
-		// This is most definitely the case for files inside a "testdata" package
-		conf.CreateFromFilenames(dir, fileAbs)
-	}
-
-	conf.AllowErrors = true
-	prog, err := conf.Load()
+	pkgs, err := packages.Load(cfg, "file="+fileAbs)
 	if err != nil {
 		return nil, nil, nil, nil, fmt.Errorf("Could not load package of file %q: %v", file, err)
 	}
 
-	pkgInfo := prog.InitialPackages()[0]
+	if len(pkgs) == 0 {
+		return nil, nil, nil, nil, fmt.Errorf("No packages found for file %q", file)
+	}
+
+	var pkg *packages.Package
+	for _, p := range pkgs {
+		for _, f := range p.GoFiles {
+			if f == fileAbs {
+				pkg = p
+				break
+			}
+		}
+		if pkg != nil {
+			break
+		}
+	}
+
+	if pkg == nil {
+		for _, p := range pkgs {
+			for _, f := range p.CompiledGoFiles {
+				if f == fileAbs {
+					pkg = p
+					break
+				}
+			}
+			if pkg != nil {
+				break
+			}
+		}
+	}
+
+	if pkg == nil {
+		pkg = pkgs[0]
+	}
 
 	var src *ast.File
-	for _, f := range pkgInfo.Files {
-		if prog.Fset.Position(f.Pos()).Filename == fileAbs {
+	for _, f := range pkg.Syntax {
+		if pkg.Fset.Position(f.Pos()).Filename == fileAbs {
 			src = f
-
 			break
+		}
+	}
+
+	if src == nil && len(pkg.Syntax) > 0 {
+		for _, f := range pkg.Syntax {
+			posFile := pkg.Fset.Position(f.Pos()).Filename
+			if filepath.Base(posFile) == filepath.Base(fileAbs) {
+				src = f
+				break
+			}
 		}
 	}
 
 	if src != nil {
 		for _, c := range collectors {
-			c.Collect(src, prog.Fset, fileAbs)
+			c.Collect(src, pkg.Fset, fileAbs)
 		}
 	}
 
-	return src, prog.Fset, pkgInfo.Pkg, &pkgInfo.Info, nil
+	return src, pkg.Fset, pkg.Types, pkg.TypesInfo, nil
 }

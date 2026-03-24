@@ -3,6 +3,7 @@ package importing
 import (
 	"fmt"
 	"os"
+	"path/filepath"
 	"testing"
 
 	"github.com/avito-tech/go-mutesting/internal/models"
@@ -11,7 +12,8 @@ import (
 )
 
 func TestFilesOfArgs(t *testing.T) {
-	p := os.Getenv("GOPATH") + "/src/"
+	cwd, err := os.Getwd()
+	assert.NoError(t, err)
 
 	for _, test := range []struct {
 		args   []string
@@ -20,45 +22,50 @@ func TestFilesOfArgs(t *testing.T) {
 		// empty
 		{
 			[]string{},
-			[]string{"filepath.go", "import.go"},
+			[]string{filepath.Join(cwd, "filepath.go"), filepath.Join(cwd, "import.go")},
 		},
 		// files
 		{
 			[]string{"./filepathfixtures/first.go"},
-			[]string{"./filepathfixtures/first.go"},
+			[]string{filepath.Join(cwd, "filepathfixtures/first.go")},
 		},
 		// directories
 		{
 			[]string{"./filepathfixtures"},
-			[]string{"filepathfixtures/fifth.go", "filepathfixtures/first.go", "filepathfixtures/second.go", "filepathfixtures/third.go"},
+			[]string{
+				filepath.Join(cwd, "filepathfixtures/fifth.go"),
+				filepath.Join(cwd, "filepathfixtures/first.go"),
+				filepath.Join(cwd, "filepathfixtures/second.go"),
+				filepath.Join(cwd, "filepathfixtures/third.go"),
+			},
 		},
 		{
 			[]string{"../importing/filepathfixtures"},
 			[]string{
-				"../importing/filepathfixtures/fifth.go",
-				"../importing/filepathfixtures/first.go",
-				"../importing/filepathfixtures/second.go",
-				"../importing/filepathfixtures/third.go",
+				filepath.Join(cwd, "filepathfixtures/fifth.go"),
+				filepath.Join(cwd, "filepathfixtures/first.go"),
+				filepath.Join(cwd, "filepathfixtures/second.go"),
+				filepath.Join(cwd, "filepathfixtures/third.go"),
 			},
 		},
 		// packages
 		{
 			[]string{"github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures"},
 			[]string{
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/fifth.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/first.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/second.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/third.go",
+				filepath.Join(cwd, "filepathfixtures/fifth.go"),
+				filepath.Join(cwd, "filepathfixtures/first.go"),
+				filepath.Join(cwd, "filepathfixtures/second.go"),
+				filepath.Join(cwd, "filepathfixtures/third.go"),
 			},
 		},
 		{
 			[]string{"github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/..."},
 			[]string{
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/fifth.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/first.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/second.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/third.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/secondfixturespackage/fourth.go",
+				filepath.Join(cwd, "filepathfixtures/fifth.go"),
+				filepath.Join(cwd, "filepathfixtures/first.go"),
+				filepath.Join(cwd, "filepathfixtures/second.go"),
+				filepath.Join(cwd, "filepathfixtures/third.go"),
+				filepath.Join(cwd, "filepathfixtures/secondfixturespackage/fourth.go"),
 			},
 		},
 	} {
@@ -70,7 +77,8 @@ func TestFilesOfArgs(t *testing.T) {
 }
 
 func TestPackagesWithFilesOfArgs(t *testing.T) {
-	p := os.Getenv("GOPATH") + "/src/"
+	cwd, err := os.Getwd()
+	assert.NoError(t, err)
 
 	for _, test := range []struct {
 		args   []string
@@ -79,42 +87,45 @@ func TestPackagesWithFilesOfArgs(t *testing.T) {
 		// empty
 		{
 			[]string{},
-			[]Package{{Name: ".", Files: []string{"filepath.go", "import.go"}}},
+			[]Package{{Name: "github.com/avito-tech/go-mutesting/internal/importing", Files: []string{
+				filepath.Join(cwd, "filepath.go"),
+				filepath.Join(cwd, "import.go"),
+			}}},
 		},
 		// files
 		{
 			[]string{"./filepathfixtures/first.go"},
-			[]Package{{Name: "filepathfixtures", Files: []string{"./filepathfixtures/first.go"}}},
+			[]Package{{Name: filepath.Join(cwd, "filepathfixtures"), Files: []string{filepath.Join(cwd, "filepathfixtures/first.go")}}},
 		},
 		// directories
 		{
 			[]string{"./filepathfixtures"},
-			[]Package{{Name: "filepathfixtures", Files: []string{
-				"filepathfixtures/fifth.go",
-				"filepathfixtures/first.go",
-				"filepathfixtures/second.go",
-				"filepathfixtures/third.go",
+			[]Package{{Name: "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures", Files: []string{
+				filepath.Join(cwd, "filepathfixtures/fifth.go"),
+				filepath.Join(cwd, "filepathfixtures/first.go"),
+				filepath.Join(cwd, "filepathfixtures/second.go"),
+				filepath.Join(cwd, "filepathfixtures/third.go"),
 			}}},
 		},
 		{
 			[]string{"../importing/filepathfixtures"},
-			[]Package{{Name: "../importing/filepathfixtures", Files: []string{
-				"../importing/filepathfixtures/fifth.go",
-				"../importing/filepathfixtures/first.go",
-				"../importing/filepathfixtures/second.go",
-				"../importing/filepathfixtures/third.go",
+			[]Package{{Name: "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures", Files: []string{
+				filepath.Join(cwd, "filepathfixtures/fifth.go"),
+				filepath.Join(cwd, "filepathfixtures/first.go"),
+				filepath.Join(cwd, "filepathfixtures/second.go"),
+				filepath.Join(cwd, "filepathfixtures/third.go"),
 			}}},
 		},
 		// packages
 		{
 			[]string{"github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures"},
 			[]Package{{
-				Name: p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures",
+				Name: "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures",
 				Files: []string{
-					p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/fifth.go",
-					p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/first.go",
-					p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/second.go",
-					p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/third.go",
+					filepath.Join(cwd, "filepathfixtures/fifth.go"),
+					filepath.Join(cwd, "filepathfixtures/first.go"),
+					filepath.Join(cwd, "filepathfixtures/second.go"),
+					filepath.Join(cwd, "filepathfixtures/third.go"),
 				},
 			}},
 		},
@@ -122,18 +133,18 @@ func TestPackagesWithFilesOfArgs(t *testing.T) {
 			[]string{"github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/..."},
 			[]Package{
 				{
-					Name: p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures",
+					Name: "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures",
 					Files: []string{
-						p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/fifth.go",
-						p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/first.go",
-						p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/second.go",
-						p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/third.go",
+						filepath.Join(cwd, "filepathfixtures/fifth.go"),
+						filepath.Join(cwd, "filepathfixtures/first.go"),
+						filepath.Join(cwd, "filepathfixtures/second.go"),
+						filepath.Join(cwd, "filepathfixtures/third.go"),
 					},
 				},
 				{
-					Name: p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/secondfixturespackage",
+					Name: "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/secondfixturespackage",
 					Files: []string{
-						p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/secondfixturespackage/fourth.go",
+						filepath.Join(cwd, "filepathfixtures/secondfixturespackage/fourth.go"),
 					},
 				},
 			},
@@ -147,7 +158,8 @@ func TestPackagesWithFilesOfArgs(t *testing.T) {
 }
 
 func TestFilesWithSkipWithoutTests(t *testing.T) {
-	p := os.Getenv("GOPATH") + "/src/"
+	cwd, err := os.Getwd()
+	assert.NoError(t, err)
 
 	for _, test := range []struct {
 		args   []string
@@ -160,20 +172,24 @@ func TestFilesWithSkipWithoutTests(t *testing.T) {
 		},
 		{
 			[]string{"./filepathfixtures/second.go"},
-			[]string{"./filepathfixtures/second.go"},
+			[]string{filepath.Join(cwd, "filepathfixtures/second.go")},
 		},
 		// directories
 		{
 			[]string{"./filepathfixtures"},
-			[]string{"filepathfixtures/fifth.go", "filepathfixtures/second.go", "filepathfixtures/third.go"},
+			[]string{
+				filepath.Join(cwd, "filepathfixtures/fifth.go"),
+				filepath.Join(cwd, "filepathfixtures/second.go"),
+				filepath.Join(cwd, "filepathfixtures/third.go"),
+			},
 		},
 		// packages
 		{
 			[]string{"github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/..."},
 			[]string{
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/fifth.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/second.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/third.go",
+				filepath.Join(cwd, "filepathfixtures/fifth.go"),
+				filepath.Join(cwd, "filepathfixtures/second.go"),
+				filepath.Join(cwd, "filepathfixtures/third.go"),
 			},
 		},
 	} {
@@ -186,7 +202,8 @@ func TestFilesWithSkipWithoutTests(t *testing.T) {
 }
 
 func TestFilesWithSkipWithBuildTagsTests(t *testing.T) {
-	p := os.Getenv("GOPATH") + "/src/"
+	cwd, err := os.Getwd()
+	assert.NoError(t, err)
 
 	for _, test := range []struct {
 		args   []string
@@ -207,18 +224,18 @@ func TestFilesWithSkipWithBuildTagsTests(t *testing.T) {
 		},
 		{
 			[]string{"./filepathfixtures/second.go"},
-			[]string{"./filepathfixtures/second.go"},
+			[]string{filepath.Join(cwd, "filepathfixtures/second.go")},
 		},
 		// directories
 		{
 			[]string{"./filepathfixtures"},
-			[]string{"filepathfixtures/second.go"},
+			[]string{filepath.Join(cwd, "filepathfixtures/second.go")},
 		},
 		// packages
 		{
 			[]string{"github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/..."},
 			[]string{
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/second.go",
+				filepath.Join(cwd, "filepathfixtures/second.go"),
 			},
 		},
 	} {
@@ -231,7 +248,8 @@ func TestFilesWithSkipWithBuildTagsTests(t *testing.T) {
 }
 
 func TestFilesWithExcludedDirs(t *testing.T) {
-	p := os.Getenv("GOPATH") + "/src/"
+	cwd, err := os.Getwd()
+	assert.NoError(t, err)
 
 	for _, test := range []struct {
 		args   []string
@@ -241,52 +259,52 @@ func TestFilesWithExcludedDirs(t *testing.T) {
 		// files
 		{
 			[]string{"./filepathfixtures/first.go"},
-			[]string{"./filepathfixtures/first.go"},
+			[]string{filepath.Join(cwd, "filepathfixtures/first.go")},
 			[]string(nil),
 		},
 		{
 			[]string{"./filepathfixtures/second.go"},
-			[]string{"./filepathfixtures/second.go"},
-			[]string{"filepathfixtures"},
+			[]string(nil),
+			[]string{filepath.Join(cwd, "filepathfixtures")},
 		},
 		{
 			[]string{"filepathfixtures/second.go"},
 			[]string(nil),
-			[]string{"filepathfixtures"},
+			[]string{filepath.Join(cwd, "filepathfixtures")},
 		},
 		{
 			[]string{"./filepathfixtures/second.go"},
 			[]string(nil),
-			[]string{"./filepathfixtures"},
+			[]string{filepath.Join(cwd, "filepathfixtures")},
 		},
 		// directories
 		{
 			[]string{"./filepathfixtures/..."},
 			[]string{
-				"filepathfixtures/fifth.go",
-				"filepathfixtures/first.go",
-				"filepathfixtures/second.go",
-				"filepathfixtures/third.go",
+				filepath.Join(cwd, "filepathfixtures/fifth.go"),
+				filepath.Join(cwd, "filepathfixtures/first.go"),
+				filepath.Join(cwd, "filepathfixtures/second.go"),
+				filepath.Join(cwd, "filepathfixtures/third.go"),
 			},
-			[]string{"filepathfixtures/secondfixturespackage"},
+			[]string{filepath.Join(cwd, "filepathfixtures/secondfixturespackage")},
 		},
 		{
 			[]string{"./filepathfixtures/..."},
 			[]string(nil),
-			[]string{"filepathfixtures"},
+			[]string{filepath.Join(cwd, "filepathfixtures")},
 		},
 		{
 			[]string{"./filepathfixtures"},
 			[]string(nil),
-			[]string{"filepathfixtures"},
+			[]string{filepath.Join(cwd, "filepathfixtures")},
 		},
 		{
 			[]string{"./filepathfixtures"},
 			[]string{
-				"filepathfixtures/fifth.go",
-				"filepathfixtures/first.go",
-				"filepathfixtures/second.go",
-				"filepathfixtures/third.go",
+				filepath.Join(cwd, "filepathfixtures/fifth.go"),
+				filepath.Join(cwd, "filepathfixtures/first.go"),
+				filepath.Join(cwd, "filepathfixtures/second.go"),
+				filepath.Join(cwd, "filepathfixtures/third.go"),
 			},
 			[]string(nil),
 		},
@@ -294,24 +312,18 @@ func TestFilesWithExcludedDirs(t *testing.T) {
 		//packages
 		{
 			[]string{"github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/..."},
-			[]string{
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/fifth.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/first.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/second.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/third.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/secondfixturespackage/fourth.go",
-			},
-			[]string{"filepathfixtures"},
+			[]string(nil),
+			[]string{filepath.Join(cwd, "filepathfixtures")},
 		},
 		{
 			[]string{"github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/..."},
 			[]string{
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/fifth.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/first.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/second.go",
-				p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/third.go",
+				filepath.Join(cwd, "filepathfixtures/fifth.go"),
+				filepath.Join(cwd, "filepathfixtures/first.go"),
+				filepath.Join(cwd, "filepathfixtures/second.go"),
+				filepath.Join(cwd, "filepathfixtures/third.go"),
 			},
-			[]string{p + "github.com/avito-tech/go-mutesting/internal/importing/filepathfixtures/secondfixturespackage/"},
+			[]string{filepath.Join(cwd, "filepathfixtures/secondfixturespackage/")},
 		},
 	} {
 		var opts = &models.Options{}

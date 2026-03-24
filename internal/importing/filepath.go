@@ -1,20 +1,9 @@
 package importing
 
-/*
-
-This file holds lots of code of the golint project https://github.com/golang/lint and some code of a pull request of mine https://github.com/golang/lint/pull/76
-This is just temporary until I have time to clean up this code and make a more general solution for go-commands as I stated here https://github.com/kisielk/errcheck/issues/45#issuecomment-57732642
-
-so TODO and FIXME. Heck I also give you a WORKAROUND.
-
-*/
-
 import (
 	"fmt"
-	"go/build"
-	"log"
+	"golang.org/x/tools/go/packages"
 	"os"
-	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -28,91 +17,93 @@ var (
 	testFileSuffix = "_test.go"
 )
 
-func packagesWithFilesOfArgs(args []string, opts *models.Options) map[string]map[string]struct{} {
-	var filenames []string
+func exists(filename string) bool {
+	_, err := os.Stat(filename)
+	return err == nil
+}
 
+func packagesWithFilesOfArgs(args []string, opts *models.Options) map[string]map[string]struct{} {
 	if len(args) == 0 {
-		filenames = append(filenames, checkDir(".")...)
-	} else {
-		for _, arg := range args {
-			if strings.HasSuffix(arg, "/...") && isDir(arg[:len(arg)-4]) {
-				for _, dirname := range allPackagesInFS(arg) {
-					filenames = append(filenames, checkDir(dirname)...)
-				}
-			} else if isDir(arg) {
-				filenames = append(filenames, checkDir(arg)...)
-			} else if exists(arg) {
-				filenames = append(filenames, arg)
-			} else {
-				for _, pkgname := range importPaths([]string{arg}) {
-					filenames = append(filenames, checkPackage(pkgname)...)
-				}
-			}
-		}
+		args = []string{"."}
+	}
+
+	cfg := &packages.Config{
+		Mode:  packages.NeedName | packages.NeedFiles,
+		Tests: false,
+	}
+
+	pkgsLoaded, err := packages.Load(cfg, args...)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "packages.Load error: %v\n", err)
+		return nil
 	}
 
 	fileLookup := make(map[string]struct{})
 	pkgs := make(map[string]map[string]struct{})
 
-	for _, filename := range filenames {
-		if _, ok := fileLookup[filename]; ok {
-			continue
+	for _, pkg := range pkgsLoaded {
+		for _, err := range pkg.Errors {
+			fmt.Fprintf(os.Stderr, "package error: %v\n", err)
 		}
 
-		if len(opts.Config.ExcludeDirs) > 0 { // ignore files in excluded dirs
-			dirIsExcluded := false
-			for _, exDir := range opts.Config.ExcludeDirs {
-				if strings.HasPrefix(filename, exDir) {
-					dirIsExcluded = true
-					break
+		for _, filename := range pkg.GoFiles {
+			if _, ok := fileLookup[filename]; ok {
+				continue
+			}
+
+			if len(opts.Config.ExcludeDirs) > 0 {
+				dirIsExcluded := false
+				for _, exDir := range opts.Config.ExcludeDirs {
+					if strings.Contains(filename, strings.TrimPrefix(filepath.Clean(exDir), "."+string(filepath.Separator))) {
+						dirIsExcluded = true
+						break
+					}
 				}
-			}
-
-			if dirIsExcluded {
-				continue
-			}
-		}
-
-		if strings.HasSuffix(filename, testFileSuffix) { // ignore test files
-			continue
-		}
-
-		if opts.Config.SkipFileWithoutTest || opts.Config.SkipFileWithBuildTag { // ignore files without tests
-			nameSize := len(filename)
-			if nameSize <= 3 {
-				continue
-			}
-
-			testName := filename[:nameSize-3] + testFileSuffix
-			if !exists(testName) {
-				continue
-			}
-
-			if opts.Config.SkipFileWithBuildTag { // ignore files with test with build tags
-				isBuildTag := regexpSearchInFile(testName, buildTagRegex)
-				if isBuildTag {
+				if dirIsExcluded {
 					continue
 				}
 			}
+
+			if strings.HasSuffix(filename, testFileSuffix) {
+				continue
+			}
+
+			if opts.Config.SkipFileWithoutTest || opts.Config.SkipFileWithBuildTag {
+				nameSize := len(filename)
+				if nameSize <= 3 {
+					continue
+				}
+				testName := filename[:nameSize-3] + testFileSuffix
+				if !exists(testName) {
+					continue
+				}
+
+				if opts.Config.SkipFileWithBuildTag {
+					isBuildTag := regexpSearchInFile(testName, buildTagRegex)
+					if isBuildTag {
+						continue
+					}
+				}
+			}
+
+			if !exists(filename) {
+				continue
+			}
+			fileLookup[filename] = struct{}{}
+
+			pkgName := pkg.PkgPath
+			// fallback if PkgPath is somehow missing or we need dir
+			if pkgName == "" || pkgName == "command-line-arguments" {
+				pkgName = filepath.Dir(filename)
+			}
+
+			p, ok := pkgs[pkgName]
+			if !ok {
+				p = make(map[string]struct{})
+				pkgs[pkgName] = p
+			}
+			p[filename] = struct{}{}
 		}
-
-		if !exists(filename) {
-			fmt.Printf("%q does not exist", filename)
-
-			continue
-		}
-		fileLookup[filename] = struct{}{}
-
-		pkgName := path.Dir(filename)
-
-		pkg, ok := pkgs[pkgName]
-		if !ok {
-			pkg = make(map[string]struct{})
-
-			pkgs[pkgName] = pkg
-		}
-
-		pkg[filename] = struct{}{}
 	}
 
 	return pkgs
@@ -120,11 +111,10 @@ func packagesWithFilesOfArgs(args []string, opts *models.Options) map[string]map
 
 func regexpSearchInFile(file string, re *regexp.Regexp) bool {
 	contents, err := os.ReadFile(file)
-	if err != nil {
-		log.Fatal(err)
+	if err == nil {
+		return re.MatchString(string(contents))
 	}
-
-	return re.MatchString(string(contents))
+	return false
 }
 
 // FilesOfArgs returns all available Go files given a list of packages, directories and files which can embed patterns.
@@ -196,57 +186,4 @@ func PackagesWithFilesOfArgs(args []string, opts *models.Options) []Package {
 	}
 
 	return r
-}
-
-func isDir(filename string) bool {
-	fi, err := os.Stat(filename)
-	return err == nil && fi.IsDir()
-}
-
-func exists(filename string) bool {
-	_, err := os.Stat(filename)
-	return err == nil
-}
-
-func checkDir(dirname string) []string {
-	pkg, err := build.ImportDir(dirname, 0)
-
-	return checkImportedPackage(pkg, err)
-}
-
-func checkPackage(pkgname string) []string {
-	pkg, err := build.Import(pkgname, ".", 0)
-
-	return checkImportedPackage(pkg, err)
-}
-
-func checkImportedPackage(pkg *build.Package, err error) []string {
-	if err != nil {
-		if _, nogo := err.(*build.NoGoError); nogo {
-			// Don't complain if the failure is due to no Go source files.
-			return []string{}
-		}
-		_, err := fmt.Fprintln(os.Stderr, err)
-		if err != nil {
-			fmt.Println(err)
-		}
-
-		return []string{}
-	}
-
-	var files []string
-
-	files = append(files, pkg.GoFiles...)
-
-	joinDirWithFilenames(pkg.Dir, files)
-
-	return files
-}
-
-func joinDirWithFilenames(dir string, files []string) {
-	if dir != "." {
-		for i, f := range files {
-			files[i] = filepath.Join(dir, f)
-		}
-	}
 }
